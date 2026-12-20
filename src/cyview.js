@@ -127,10 +127,13 @@
     const dist = (opt.districts || []).map((d) => { const path = new Path2D(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; (d.rings || []).forEach((r, ri) => { r.forEach(([la, lo], i) => { const [x, y] = world(la, lo); if (i) path.lineTo(x, y); else path.moveTo(x, y); if (!ri) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }); path.closePath(); }); return {path, name: d.name, x: (x0 + x1) / 2, y: (y0 + y1) / 2}; });
     const hwy = new Path2D(); (opt.roads || []).forEach((r) => r.forEach(([la, lo], i) => { const [x, y] = world(la, lo); if (i) hwy.lineTo(x, y); else hwy.moveTo(x, y); }));
 
-    const fit = () => Math.min(W / ((isle.x1 - isle.x0) * 1.08), H / ((isle.y1 - isle.y0) * 1.08));
+    /* pad — полосы сверху и снизу, занятые фильтрами и меню: весь остров вписываем в свободную часть */
+    const pad = Object.assign({top: 0, bottom: 0}, opt.pad || {});
+    const fit = () => Math.min(W / ((isle.x1 - isle.x0) * 1.08), Math.max(120, H - pad.top - pad.bottom) / ((isle.y1 - isle.y0) * 1.08));
+    const homeY = (s) => (isle.y0 + isle.y1) / 2 + (pad.top - pad.bottom) / 2 / s;
     const params = () => { tilt = lsm(.012, .12, view.s); const b = BEAR * tilt; COS = Math.cos(b); SIN = Math.sin(b); KY = 1 - (1 - TILT_KY) * tilt; KZ = TILT_KZ * tilt; };
     const clamp = () => {
-      if (!(view.s > 0)) { view.s = fit(); view.x = (isle.x0 + isle.x1) / 2; view.y = (isle.y0 + isle.y1) / 2; }
+      if (!(view.s > 0)) { view.s = fit(); view.x = (isle.x0 + isle.x1) / 2; view.y = homeY(view.s); }
       view.s = Math.max(fit() * .85, Math.min(S_MAX, view.s));
       view.x = Math.max(isle.x0, Math.min(isle.x1, view.x)); view.y = Math.max(isle.y0, Math.min(isle.y1, view.y)); params();
     };
@@ -333,7 +336,7 @@
     function flyTo(t) {
       if (W < 2) resize();
       let x, y, s;
-      if (t.home) { x = (isle.x0 + isle.x1) / 2; y = (isle.y0 + isle.y1) / 2; s = fit(); }
+      if (t.home) { x = (isle.x0 + isle.x1) / 2; s = fit(); y = homeY(s); }
       else { [x, y] = world(t.lat, t.lon); s = t.s || Math.max(view.s, fit() * 3); }
       const pl = plans.find((p) => x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1); if (pl && s > .012) loadCity(pl.id).catch(() => {});
       /* далёкий перелёт на крупном масштабе: сначала отъезжаем, потом приближаемся */
@@ -343,20 +346,44 @@
     }
 
     /* ---- жесты ---- */
-    const pts = new Map(); let drag = null, pinch = 0;
+    /* Палец может лечь и на значок (это кнопка поверх карты): такое касание тоже участвует в щипке и перетаскивании.
+       Нажатие на значок остаётся нажатием, пока палец не сдвинулся и не появился второй. */
+    const pts = new Map(); let drag = null, pinch = 0, moved = false, used = false;
     const on = (t, f, o) => stage.addEventListener(t, f, o);
-    on('wheel', (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); const r = stage.getBoundingClientRect(); zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * .012), e.clientX - r.left, e.clientY - r.top); }, {passive: false});
-    on('dblclick', (e) => { if (e.target.closest('button')) return; const r = stage.getBoundingClientRect(); const [x, y] = unproject(e.clientX - r.left, e.clientY - r.top); animTo((x + view.x) / 2, (y + view.y) / 2, view.s * 2.2); });
-    on('pointerdown', (e) => { if (e.target.closest('button')) return; anim = null; pts.set(e.pointerId, [e.clientX, e.clientY]); drag = {px: e.clientX, py: e.clientY, x: view.x, y: view.y}; pinch = 0; try { stage.setPointerCapture(e.pointerId); } catch (er) {} });
+    const grab = (id) => { try { stage.setPointerCapture(id); } catch (er) {} };
+    const touched = () => { if (!used) { used = true; if (opt.onUser) opt.onUser(); } };
+    on('wheel', (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); touched(); const r = stage.getBoundingClientRect(); zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * .012), e.clientX - r.left, e.clientY - r.top); }, {passive: false});
+    on('dblclick', (e) => { if (e.target.closest('button')) return; touched(); const r = stage.getBoundingClientRect(); const [x, y] = unproject(e.clientX - r.left, e.clientY - r.top); animTo((x + view.x) / 2, (y + view.y) / 2, view.s * 2.2); });
+    on('pointerdown', (e) => {
+      if (e.target.closest('.cy-ctl')) return;
+      /* первое касание жеста: забываем пальцы, чьё отпускание до нас не дошло */
+      if (e.isPrimary) { pts.clear(); moved = false; }
+      anim = null; pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0;
+      const onMark = !!e.target.closest('button');
+      if (pts.size >= 2) { moved = true; drag = null; pts.forEach((v, id) => grab(id)); return; }
+      drag = {px: e.clientX, py: e.clientY, x: view.x, y: view.y, hold: onMark};
+      if (!onMark) grab(e.pointerId);
+    });
     on('pointermove', (e) => {
       if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
-      if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) { const r = stage.getBoundingClientRect(); zoomAt(d / pinch, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); } pinch = d; drag = null; return; }
+      if (pts.size >= 2) {
+        const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinch > 8 && d > 8) { const r = stage.getBoundingClientRect(); touched(); zoomAt(d / pinch, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); }
+        pinch = d; drag = null; return;
+      }
       if (!drag) return;
+      if (drag.hold) { if (Math.hypot(e.clientX - drag.px, e.clientY - drag.py) < 8) return; drag = {px: e.clientX, py: e.clientY, x: view.x, y: view.y}; grab(e.pointerId); }
+      if (!moved && Math.hypot(e.clientX - drag.px, e.clientY - drag.py) > 4) { moved = true; touched(); }
       const rx = -(e.clientX - drag.px) / view.s, ry = (e.clientY - drag.py) / (view.s * KY);
       view.x = drag.x + rx * COS + ry * SIN; view.y = drag.y - rx * SIN + ry * COS; clamp(); render();
     });
     const up = (e) => { pts.delete(e.pointerId); pinch = 0; drag = null; if (pts.size === 1) { const [p] = [...pts.values()]; drag = {px: p[0], py: p[1], x: view.x, y: view.y}; } };
     on('pointerup', up); on('pointercancel', up);
+    /* после перетаскивания или щипка значок под пальцем не должен «нажаться» */
+    on('click', (e) => { if (moved && !e.target.closest('.cy-ctl')) { e.stopPropagation(); e.preventDefault(); } moved = false; }, true);
+    /* Safari: не даём странице масштабироваться вместо карты */
+    ['gesturestart', 'gesturechange'].forEach((t) => on(t, (e) => e.preventDefault(), {passive: false}));
+    on('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, {passive: false});
     let ro = null; try { ro = new ResizeObserver(resize); ro.observe(stage); } catch (er) {}
     resize();
     if (opt.fly) flyTo(opt.fly);

@@ -9,14 +9,11 @@
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <style>
-  :root { color-scheme: dark; --lm-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --lm-mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  html, body { margin: 0; background: #0e0c26; font-family: var(--lm-sans); }
-  body { max-width: 1280px; margin: 0 auto; padding:
-    max(12px, env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)))
-    max(12px, env(safe-area-inset-right, 0px))
-    max(24px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px))
-    max(12px, env(safe-area-inset-left, 0px)); }
-  @media (max-width: 760px) { body { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); } }
+  :root { color-scheme: dark; --lm-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --lm-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    /* отступы под вырез экрана и системные панели; в Telegram — ещё и под его шапку */
+    --cy-top: max(env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
+    --cy-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); }
+  html, body { margin: 0; background: #14123a; font-family: var(--lm-sans); overscroll-behavior-y: none; }
   [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="src/cymap.css">
@@ -24,7 +21,10 @@
 <body>
 <div class="cy" id="cy-map" data-draw="cymap"></div>
 <noscript>Для карты нужен JavaScript.</noscript>
+<script src="src/config.js"></script>
 <script src="src/app.js"></script>
+<script src="src/track.js"></script>
+<script src="src/cyprofile.js"></script>
 <script src="data/island.js"></script>
 <script src="src/cyview.js"></script>
 <script src="src/cymap.js"></script>
