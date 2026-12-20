@@ -514,5 +514,17 @@
   "updated": "2026-12-14",
   "url": "https://eventor.com.cy/events/paphos/lords-of-the-sound-the-music-of-ennio-morricone-in-cyprus-13175",
   "where": "Маркидио, Пафос (20.01) · Муниципальный театр, Никосия (24.01)"
+ },
+ {
+  "id": "e20261219-cyberness-market",
+  "title": "Cyberness Christmas Market",
+  "from": "2026-12-19",
+  "to": "2026-12-20",
+  "where": "Kolla Factory, Лимассол",
+  "lat": 34.6685,
+  "lon": 33.0275,
+  "desc": "Большой рождественский маркет в бывшей фабрике Coca-Cola: около 150 стендов, выступления, инсталляции, мастер-классы и стритфуд. Вход свободный, 14:00–23:00. В некоторых афишах указаны другие часы и даты (20–21 декабря) — сверяй у организатора.",
+  "url": "https://cyprus-mail.com/2026/12/17/whats-on-this-weekend-162",
+  "updated": "2026-12-20"
  }
 ]
