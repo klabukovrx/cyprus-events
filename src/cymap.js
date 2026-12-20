@@ -78,6 +78,25 @@ function company(e, auto) {
   return box;
 }
 
+/* ---- «где я»: точка пользователя на карте. Координаты остаются в памяти этой страницы:
+   не сохраняются, не попадают в статистику и никуда не отправляются. ---- */
+const GEO = {on: false, pos: null, watch: null, mark: null, note: ''};
+const onIsland = (p) => p.lat > 34.5 && p.lat < 35.75 && p.lon > 32.2 && p.lon < 34.65;
+function geoStop() { if (GEO.watch != null) { try { navigator.geolocation.clearWatch(GEO.watch); } catch (er) {} } GEO.on = false; GEO.pos = null; GEO.watch = null; GEO.mark = null; }
+function geoToggle() {
+  if (GEO.on) { geoStop(); GEO.note = ''; return dash.draw('cymap'); }
+  if (!navigator.geolocation) { GEO.note = 'Это устройство не сообщает местоположение.'; return dash.draw('cymap'); }
+  GEO.on = true; GEO.note = 'Определяю местоположение…'; dash.draw('cymap');
+  GEO.watch = navigator.geolocation.watchPosition((g) => {
+    if (!GEO.on) return;
+    const first = !GEO.pos; GEO.pos = {lat: g.coords.latitude, lon: g.coords.longitude};
+    if (!onIsland(GEO.pos)) { geoStop(); GEO.note = 'Вы сейчас не на Кипре — точку на карте показать не получится.'; return dash.draw('cymap'); }
+    if (first) { GEO.note = 'Точку видите только вы: она не сохраняется и никуда не отправляется.'; if (S.tab === 'map') S.fly = {lat: GEO.pos.lat, lon: GEO.pos.lon, s: planOf(GEO.pos) ? 1.4 : null}; return dash.draw('cymap'); }
+    if (GEO.mark && VIEW) { const [x, y] = window.CyView.world(GEO.pos.lat, GEO.pos.lon); GEO.mark.x = x; GEO.mark.y = y; VIEW.refresh(); }
+  }, (er) => { geoStop(); GEO.note = er && er.code === 1 ? 'Нет доступа к местоположению. Разрешите его в настройках браузера или Telegram.' : 'Не получилось определить местоположение.'; dash.draw('cymap'); },
+  {enableHighAccuracy: true, maximumAge: 10000, timeout: 20000});
+}
+
 dash.draw('cymap', (el) => {
   if (VIEW) { VIEW.destroy(); VIEW = null; }
   if (window.CyProfile) window.CyProfile.stop();
@@ -149,7 +168,11 @@ dash.draw('cymap', (el) => {
     });
     const ctl = mk('div', 'cy-ctl');
     [['+', 1.8], ['−', 1 / 1.8], ['⤢', 0]].forEach(([s, f]) => { const b = btn(null, s, () => { if (VIEW) f ? VIEW.zoom(f) : VIEW.home(); }); b.setAttribute('aria-label', f ? (f > 1 ? 'Приблизить' : 'Отдалить') : 'Весь остров'); ctl.append(b); });
+    const gb = btn(GEO.on ? 'is-on' : '', '◎', geoToggle); gb.setAttribute('aria-label', GEO.on ? 'Скрыть моё местоположение' : 'Показать моё местоположение'); gb.setAttribute('aria-pressed', String(GEO.on)); ctl.append(gb);
     stage.append(ctl);
+    GEO.mark = null;
+    if (GEO.on && GEO.pos) { const me = mk('div', 'cy-me'); me.setAttribute('aria-label', 'Вы здесь'); me.append(mk('i')); stage.append(me); GEO.mark = {el: me, lat: GEO.pos.lat, lon: GEO.pos.lon}; marks.push(GEO.mark); }
+    if (GEO.note) { const tn = mk('div', 'cy-toast', GEO.note); tn.setAttribute('role', 'status'); wrap.append(tn); if (GEO.pos || !GEO.on) { const note = GEO.note; setTimeout(() => { if (GEO.note === note) GEO.note = ''; tn.remove(); }, 6000); } }
     const compass = mk('div', 'cy-compass', 'N'); stage.append(compass);
     const heatOn = !S.off.has('event') && evs.length > 0;
     if (heatOn) { const lg = mk('div', 'cy-legend'); lg.append(mk('span', null, 'Меньше'), mk('i'), mk('span', null, 'Больше ивентов')); stage.append(lg); }

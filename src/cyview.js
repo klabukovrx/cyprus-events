@@ -390,6 +390,7 @@
 
     return {
       zoom: (f) => { if (W < 2) return; animTo(view.x, view.y, view.s * f); },
+      refresh: () => render(),
       flyTo, home: () => flyTo({home: true}),
       destroy: () => { dead = true; if (raf) cancelAnimationFrame(raf); if (ro) ro.disconnect(); }
     };
